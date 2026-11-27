@@ -94,7 +94,7 @@
     // ---------------------------------------------------------------- ajustes
 
     var FICHERO_CITAS = 'citas.json';
-    var MINUTOS_RECARGA_CITAS = 5;
+    // citas.json se vuelve a pedir al cargar la página y al empezar cada hora (10:00, 11:00...)
     var HORA_RECARGA_DIARIA = 3;   // la página entera se recarga cada día a las 3:00
 
     // Franjas del día (hora de inicio, incluida). Ajusta a tu gusto.
@@ -129,6 +129,7 @@
     var claveMostrada = null;  // para no redibujar las citas cada segundo
     var instanteMostrado = '';   // día y minuto que hay en pantalla
     var cargadaEn = new Date().getTime();
+    var horaCitasPedidas = '';   // día y hora de la última petición de citas.json
 
     var el = {
       dia: document.getElementById('dia'),
@@ -176,6 +177,13 @@
       var instante = claveDe(d) + ' ' + d.getHours() + ':' + d.getMinutes();
       if (instante === instanteMostrado) return;   // solo se redibuja al cambiar de minuto
       instanteMostrado = instante;
+
+      // Cambio de hora (o de día): se vuelve a leer citas.json y se redibujan las citas.
+      var horaActual = claveDe(d) + ' ' + d.getHours();
+      if (horaActual !== horaCitasPedidas) {
+        horaCitasPedidas = horaActual;
+        cargarCitas();
+      }
 
       var m = momentoDelDia(d.getHours());
       el.dia.innerHTML = DIAS[d.getDay()];
@@ -272,9 +280,7 @@
 
     actualizar();
     ajustarTamano();
-    cargarCitas();
     setInterval(actualizar, 1000);
-    setInterval(cargarCitas, MINUTOS_RECARGA_CITAS * 60 * 1000);
   })();
   </script>
 </body>
