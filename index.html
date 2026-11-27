@@ -1,6 +1,281 @@
-<html>
-	<head></head>
-	<body>
-		Hola raul
-	</body>
-	</html>
+<!DOCTYPE html>
+<!--
+  Reloj para MOM Kiosk.
+  Escrito para el navegador de Android 4.2: JavaScript ES5, sin flexbox/grid ni vh/vw.
+  Las citas se leen de citas.json (misma carpeta). Clave "DDMMAAAA", valor: lista de textos.
+-->
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>Reloj</title>
+  <style>
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+      color: #ffffff;
+      font-family: Roboto, "Helvetica Neue", Arial, sans-serif;
+      background-color: #1a2638;
+      background-image: -webkit-gradient(radial, 50% 40%, 0, 50% 40%, 700, from(#2a3a52), to(#121b29));
+      background-image: -webkit-radial-gradient(50% 40%, ellipse cover, #2a3a52 0%, #18233a 55%, #0f1724 100%);
+      background-image: radial-gradient(ellipse at 50% 40%, #2a3a52 0%, #18233a 55%, #0f1724 100%);
+      -webkit-user-select: none;
+      -webkit-tap-highlight-color: rgba(0, 0, 0, 0);
+      cursor: default;
+    }
+
+    /* Maquetación con tablas: Android 4.2 no tiene flexbox moderno */
+    .pantalla { display: table; width: 100%; height: 100%; }
+    .fila { display: table-row; }
+    .celda { display: table-cell; }
+    .centro { vertical-align: middle; text-align: center; padding: 0 2rem 1.5rem 2rem; }
+
+    .cabecera { padding: 1.6rem 2.4rem 0 2.4rem; }
+    .cabecera table { width: 100%; border-collapse: collapse; }
+    .cabecera td { padding: 0; vertical-align: middle; }
+
+    .dia {
+      font-size: 5.6rem; font-weight: bold; line-height: 1;
+      letter-spacing: 0.02em; text-align: left;
+    }
+    .momento {
+      font-size: 2.1rem; font-weight: bold; line-height: 1;
+      text-align: right; white-space: nowrap; letter-spacing: 0.03em;
+    }
+    .momento svg { width: 2.6rem; height: 2.6rem; vertical-align: middle; margin-left: 0.6rem; }
+
+    .hora {
+      font-size: 15rem; font-weight: bold; line-height: 1;
+      letter-spacing: -0.01em; margin-top: -0.2rem;
+    }
+    .fecha {
+      font-size: 3.2rem; font-weight: bold; line-height: 1.2;
+      margin-top: 0.4rem;
+    }
+
+    .citas { margin-top: 1.4rem; }
+    .cita {
+      display: inline-block;
+      background-color: #f2c14e;
+      color: #1e2533;
+      font-size: 3.6rem; font-weight: bold; line-height: 1.15;
+      padding: 0.2rem 1.4rem 0.25rem 1.4rem;
+      margin: 0.35rem 0.4rem;
+      border-radius: 0.6rem;
+      -webkit-box-shadow: 0 0.3rem 1rem rgba(0, 0, 0, 0.35);
+      box-shadow: 0 0.3rem 1rem rgba(0, 0, 0, 0.35);
+      max-width: 90%;
+      word-wrap: break-word;
+    }
+  </style>
+</head>
+<body>
+  <div class="pantalla">
+    <div class="fila">
+      <div class="celda cabecera">
+        <table><tr>
+          <td class="dia" id="dia"></td>
+          <td class="momento" id="momento"></td>
+        </tr></table>
+      </div>
+    </div>
+    <div class="fila">
+      <div class="celda centro" id="centro">
+        <div class="hora" id="hora"></div>
+        <div class="fecha" id="fecha"></div>
+        <div class="citas" id="citas"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+  (function () {
+    'use strict';
+
+    // ---------------------------------------------------------------- ajustes
+
+    var FICHERO_CITAS = 'citas.json';
+    var MINUTOS_RECARGA_CITAS = 5;
+    var HORA_RECARGA_DIARIA = 3;   // la página entera se recarga cada día a las 3:00
+
+    // Franjas del día (hora de inicio, incluida). Ajusta a tu gusto.
+    var INICIO_MANANA = 6;   // 06:00
+    var INICIO_TARDE = 14;   // 14:00
+    var INICIO_NOCHE = 21;   // 21:00
+
+    var DIAS = ['DOMINGO', 'LUNES', 'MARTES', 'MIÉRCOLES', 'JUEVES', 'VIERNES', 'SÁBADO'];
+    var MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio',
+                 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+
+    // Iconos en SVG (los emoji no se ven bien en Android 4.2)
+    var ICONO_SOL =
+      '<svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="9" fill="none" stroke="#fff" stroke-width="4"/>' +
+      '<g stroke="#fff" stroke-width="4" stroke-linecap="round">' +
+      '<line x1="24" y1="3" x2="24" y2="9"/><line x1="24" y1="39" x2="24" y2="45"/>' +
+      '<line x1="3" y1="24" x2="9" y2="24"/><line x1="39" y1="24" x2="45" y2="24"/>' +
+      '<line x1="9.2" y1="9.2" x2="13.4" y2="13.4"/><line x1="34.6" y1="34.6" x2="38.8" y2="38.8"/>' +
+      '<line x1="9.2" y1="38.8" x2="13.4" y2="34.6"/><line x1="34.6" y1="13.4" x2="38.8" y2="9.2"/></g></svg>';
+    var ICONO_TARDE =
+      '<svg viewBox="0 0 48 48"><g stroke="#fff" stroke-width="4" stroke-linecap="round" fill="none">' +
+      '<path d="M12 32 A12 12 0 0 1 36 32"/><line x1="4" y1="38" x2="44" y2="38"/>' +
+      '<line x1="24" y1="8" x2="24" y2="14"/><line x1="7" y1="18" x2="11" y2="22"/>' +
+      '<line x1="41" y1="18" x2="37" y2="22"/></g></svg>';
+    var ICONO_LUNA =
+      '<svg viewBox="0 0 48 48"><path d="M30 6 A18 18 0 1 0 42 34 A15 15 0 0 1 30 6 Z" ' +
+      'fill="none" stroke="#fff" stroke-width="4" stroke-linejoin="round"/></svg>';
+
+    // ---------------------------------------------------------------- estado
+
+    var citas = {};            // último citas.json válido
+    var claveMostrada = null;  // para no redibujar las citas cada segundo
+    var instanteMostrado = '';   // día y minuto que hay en pantalla
+    var cargadaEn = new Date().getTime();
+
+    var el = {
+      dia: document.getElementById('dia'),
+      momento: document.getElementById('momento'),
+      hora: document.getElementById('hora'),
+      fecha: document.getElementById('fecha'),
+      citas: document.getElementById('citas'),
+      centro: document.getElementById('centro')
+    };
+
+    // ---------------------------------------------------------------- reloj
+
+    function dosCifras(n) { return (n < 10 ? '0' : '') + n; }
+
+    function textoHora(d) {
+      var h = d.getHours() % 12;
+      if (h === 0) h = 12;                     // 00:30 -> 12:30 y 12:30 -> 12:30
+      return h + ':' + dosCifras(d.getMinutes());
+    }
+
+    function momentoDelDia(h) {
+      if (h >= INICIO_MANANA && h < INICIO_TARDE) return { texto: 'POR LA MAÑANA', icono: ICONO_SOL };
+      if (h >= INICIO_TARDE && h < INICIO_NOCHE) return { texto: 'POR LA TARDE', icono: ICONO_TARDE };
+      return { texto: 'POR LA NOCHE', icono: ICONO_LUNA };
+    }
+
+    /**
+     * Recarga si la página se cargó antes de las 3:00 de hoy y ya han pasado.
+     * No depende de acertar el minuto exacto y no puede entrar en bucle:
+     * tras recargar, la página nueva ya se ha cargado después de las 3:00.
+     */
+    function comprobarRecargaDiaria(d) {
+      var recargaHoy = new Date(d.getFullYear(), d.getMonth(), d.getDate(), HORA_RECARGA_DIARIA, 0, 0).getTime();
+      if (d.getTime() >= recargaHoy && cargadaEn < recargaHoy) {
+        cargadaEn = d.getTime();   // evita repetirla si la recarga tarda
+        window.location.reload();
+        return true;
+      }
+      return false;
+    }
+
+    function actualizar() {
+      var d = new Date();
+      if (comprobarRecargaDiaria(d)) return;
+      var instante = claveDe(d) + ' ' + d.getHours() + ':' + d.getMinutes();
+      if (instante === instanteMostrado) return;   // solo se redibuja al cambiar de minuto
+      instanteMostrado = instante;
+
+      var m = momentoDelDia(d.getHours());
+      el.dia.innerHTML = DIAS[d.getDay()];
+      el.momento.innerHTML = m.texto + m.icono;
+      el.hora.innerHTML = textoHora(d);
+      el.fecha.innerHTML = d.getDate() + ' de ' + MESES[d.getMonth()] + ' de ' + d.getFullYear();
+
+      pintarCitas(d);
+    }
+
+    // ---------------------------------------------------------------- citas
+
+    function claveDe(d) {
+      return dosCifras(d.getDate()) + dosCifras(d.getMonth() + 1) + d.getFullYear();
+    }
+
+    /** Admite "27112026" (recomendado), "27-11-2026", "27/11/2026" y "27112026" sin ceros ("1112026"). */
+    function citasDe(d) {
+      var dd = dosCifras(d.getDate()), mm = dosCifras(d.getMonth() + 1), a = d.getFullYear();
+      var claves = [dd + mm + a, dd + '-' + mm + '-' + a, dd + '/' + mm + '/' + a,
+                    '' + d.getDate() + (d.getMonth() + 1) + a];
+      for (var i = 0; i < claves.length; i++) {
+        var lista = citas[claves[i]];
+        if (lista && lista.length) return lista;
+      }
+      return [];
+    }
+
+    function pintarCitas(d) {
+      var clave = claveDe(d);
+      var lista = citasDe(d);
+      var firma = clave + '|' + JSON.stringify(lista);
+      if (firma === claveMostrada) return;
+      claveMostrada = firma;
+
+      while (el.citas.firstChild) el.citas.removeChild(el.citas.firstChild);
+      for (var i = 0; i < lista.length; i++) {
+        var texto = lista[i];
+        if (texto === null || texto === undefined || ('' + texto).length === 0) continue;
+        var div = document.createElement('div');
+        div.className = 'cita';
+        div.appendChild(document.createTextNode('' + texto)); // texto tal cual, sin interpretar HTML
+        el.citas.appendChild(div);
+      }
+      el.citas.style.display = el.citas.firstChild ? 'block' : 'none';
+      ajustarTamano();
+    }
+
+    function cargarCitas() {
+      var xhr = new XMLHttpRequest();
+      xhr.open('GET', FICHERO_CITAS, true);
+      xhr.onreadystatechange = function () {
+        if (xhr.readyState !== 4) return;
+        if (!xhr.responseText) return;              // sin respuesta: se mantienen las citas anteriores
+        try {
+          var datos = JSON.parse(xhr.responseText);
+          if (datos && typeof datos === 'object' && !(datos instanceof Array)) {
+            citas = datos;
+            claveMostrada = null;                     // fuerza redibujar
+            pintarCitas(new Date());
+          } else {
+            console.log('citas.json debe ser un objeto { "DDMMAAAA": ["texto", ...] }');
+          }
+        } catch (e) {
+          console.log('citas.json no es un JSON válido: ' + e.message);
+        }
+      };
+      xhr.send();
+    }
+
+    // ---------------------------------------------------------------- tamaño
+
+    /**
+     * Todo el diseño está en rem pensando en 1024x768 (rem = 16px).
+     * Se escala según la pantalla y se reduce si hay muchas citas y no caben.
+     */
+    function ajustarTamano() {
+      var ancho = window.innerWidth || document.documentElement.clientWidth;
+      var alto = window.innerHeight || document.documentElement.clientHeight;
+      var base = Math.min(ancho / 1024, alto / 768) * 16;
+      var raiz = document.documentElement;
+
+      var escala = 1;
+      raiz.style.fontSize = base + 'px';
+      while (escala > 0.45 && document.body.scrollHeight > alto + 1) {
+        escala -= 0.05;
+        raiz.style.fontSize = (base * escala) + 'px';
+      }
+    }
+
+    // ---------------------------------------------------------------- arranque
+
+    window.onresize = function () { ajustarTamano(); };
+
+    actualizar();
+    ajustarTamano();
+    cargarCitas();
+    setInterval(actualizar, 1000);
+    setInterval(cargarCitas, MINUTOS_RECARGA_CITAS * 60 * 1000);
+  })();
+  </script>
+</body>
+</html>
