@@ -18,6 +18,7 @@
       background-image: -webkit-gradient(radial, 50% 40%, 0, 50% 40%, 700, from(#2a3a52), to(#121b29));
       background-image: -webkit-radial-gradient(50% 40%, ellipse cover, #2a3a52 0%, #18233a 55%, #0f1724 100%);
       background-image: radial-gradient(ellipse at 50% 40%, #2a3a52 0%, #18233a 55%, #0f1724 100%);
+      background-image: fondo.jpg;
       -webkit-user-select: none;
       -webkit-tap-highlight-color: rgba(0, 0, 0, 0);
       cursor: default;
@@ -40,6 +41,10 @@
     .momento {
       font-size: 2.1rem; font-weight: bold; line-height: 1;
       text-align: right; white-space: nowrap; letter-spacing: 0.03em;
+    }
+    /* Sombra en el texto blanco: en em para que crezca con cada tamaño de letra */
+    .dia, .momento, .hora, .fecha {
+      text-shadow: 0 0.04em 0.10em rgba(0, 0, 0, 0.75), 0 0 0.03em rgba(0, 0, 0, 0.6);
     }
     .momento svg { width: 2.6rem; height: 2.6rem; vertical-align: middle; margin-left: 0.6rem; }
 
@@ -122,6 +127,17 @@
     var ICONO_LUNA =
       '<svg viewBox="0 0 48 48"><path d="M30 6 A18 18 0 1 0 42 34 A15 15 0 0 1 30 6 Z" ' +
       'fill="none" stroke="#fff" stroke-width="4" stroke-linejoin="round"/></svg>';
+
+    /** Añade a un icono la misma sombra que el texto: una copia oscura desplazada debajo. */
+    function conSombra(svg) {
+      var interior = svg.replace(/^<svg[^>]*>/, '').replace(/<\/svg>$/, '');
+      return '<svg viewBox="-2 -2 52 52">' +
+        '<g transform="translate(1.2,2)" opacity="0.6">' + interior.replace(/#fff/g, '#000') + '</g>' +
+        interior + '</svg>';
+    }
+    ICONO_SOL = conSombra(ICONO_SOL);
+    ICONO_TARDE = conSombra(ICONO_TARDE);
+    ICONO_LUNA = conSombra(ICONO_LUNA);
 
     // ---------------------------------------------------------------- estado
 
